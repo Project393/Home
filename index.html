@@ -1,0 +1,1383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>360° Virtual Tour - Kitchen & Dinning Room</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #0b0d13; color: #f1f5f9;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    overflow: hidden;
+  }
+
+  /* 360 WebGL Canvas */
+  canvas#view {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    display: none; touch-action: none; cursor: grab; z-index: 1;
+  }
+  canvas#view.grabbing { cursor: grabbing; }
+
+  /* Start Screen */
+  #start {
+    position: fixed; inset: 0; z-index: 10;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 28px 16px; overflow-y: auto;
+    background: radial-gradient(circle at 50% 20%, #172236 0%, #0b0d13 80%);
+    text-align: center;
+  }
+  .start-header {
+    max-width: 580px; margin-bottom: 28px;
+  }
+  .badge {
+    display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 1.5px; padding: 6px 14px; border-radius: 999px;
+    background: rgba(59, 130, 246, 0.16); color: #60a5fa; border: 1px solid rgba(96, 165, 250, 0.3);
+    margin-bottom: 14px;
+  }
+  .start-header h1 {
+    font-size: clamp(26px, 4.5vw, 36px); font-weight: 700; letter-spacing: -0.5px;
+    color: #ffffff; margin-bottom: 10px;
+  }
+  .start-header p {
+    font-size: 15px; color: #94a3b8; line-height: 1.5;
+  }
+
+  /* Room Cards Grid */
+  .rooms-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 300px));
+    gap: 22px; width: 100%; max-width: 660px;
+    justify-content: center; margin-bottom: 26px;
+  }
+  .room-card {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 18px; overflow: hidden;
+    cursor: pointer; transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+    display: flex; flex-direction: column; text-align: left;
+    backdrop-filter: blur(10px);
+  }
+  .room-card:hover {
+    transform: translateY(-4px);
+    border-color: rgba(96, 165, 250, 0.55);
+    box-shadow: 0 16px 32px rgba(0, 0, 0, 0.45), 0 0 24px rgba(59, 130, 246, 0.25);
+  }
+  .room-card:active {
+    transform: scale(0.98);
+  }
+  .card-thumb {
+    position: relative; width: 100%; height: 160px;
+    background: #1e293b; overflow: hidden;
+  }
+  .card-thumb img {
+    width: 100%; height: 100%; object-fit: cover;
+    transition: transform 0.4s ease;
+  }
+  .room-card:hover .card-thumb img {
+    transform: scale(1.06);
+  }
+  .card-thumb .badge-360 {
+    position: absolute; top: 12px; right: 12px;
+    background: rgba(0, 0, 0, 0.7); backdrop-filter: blur(6px);
+    color: #fff; font-size: 11px; font-weight: 700;
+    padding: 4px 10px; border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    display: flex; align-items: center; gap: 4px;
+  }
+  .card-body {
+    padding: 18px 20px; display: flex; flex-direction: column; gap: 8px; flex: 1;
+  }
+  .card-title {
+    font-size: 20px; font-weight: 700; color: #fff;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card-desc {
+    font-size: 13px; color: #94a3b8; line-height: 1.4;
+  }
+  .card-btn {
+    margin-top: 10px; width: 100%;
+    background: #2563eb; color: #fff; border: 0;
+    border-radius: 12px; padding: 11px 16px; font-size: 14px; font-weight: 600;
+    cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;
+    transition: background 0.2s ease;
+  }
+  .room-card:hover .card-btn {
+    background: #3b82f6;
+  }
+
+  /* Secondary Actions */
+  .custom-pick {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    font-size: 13px; color: #64748b;
+  }
+  .btn-secondary {
+    background: rgba(255, 255, 255, 0.05); color: #e2e8f0;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 999px; padding: 10px 22px; font-size: 14px; font-weight: 500;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
+    backdrop-filter: blur(8px); transition: all 0.2s ease;
+  }
+  .btn-secondary:hover {
+    color: #fff; border-color: rgba(96, 165, 250, 0.55);
+    background: rgba(59, 130, 246, 0.16); transform: translateY(-1px);
+  }
+
+  /* Other 360° Images Gallery Overlay */
+  #other-gallery {
+    position: fixed; inset: 0; z-index: 11;
+    display: none; flex-direction: column;
+    background: radial-gradient(circle at 50% 15%, #172236 0%, #0b0d13 85%);
+  }
+  .gallery-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 20px calc(16px + env(safe-area-inset-top));
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(11, 13, 19, 0.75); backdrop-filter: blur(12px);
+    gap: 12px;
+  }
+  .gallery-header h2 {
+    font-size: clamp(17px, 3vw, 22px); font-weight: 700; color: #fff;
+    text-align: center; flex: 1;
+  }
+  .gallery-content {
+    flex: 1; overflow-y: auto; padding: 24px 20px;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  .gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 20px; width: 100%; max-width: 1040px;
+  }
+  .gallery-card {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 16px; overflow: hidden; cursor: pointer;
+    transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+    display: flex; flex-direction: column; text-align: left;
+    backdrop-filter: blur(10px);
+  }
+  .gallery-card:hover {
+    transform: translateY(-4px);
+    border-color: rgba(96, 165, 250, 0.55);
+    box-shadow: 0 14px 28px rgba(0, 0, 0, 0.45), 0 0 20px rgba(59, 130, 246, 0.22);
+  }
+  .gallery-card .card-thumb {
+    height: 150px;
+  }
+  .gallery-card .card-body {
+    padding: 14px 16px;
+  }
+  .gallery-card .card-title {
+    font-size: 16px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .gallery-status {
+    margin: auto; max-width: 460px; text-align: center;
+    color: #94a3b8; font-size: 14px; line-height: 1.6;
+    padding: 32px 20px;
+  }
+  .gallery-status strong {
+    display: block; font-size: 16px; color: #e2e8f0; margin-bottom: 8px;
+  }
+  .gallery-status code {
+    background: rgba(255, 255, 255, 0.08); padding: 2px 6px;
+    border-radius: 6px; color: #93c5fd; font-size: 12.5px;
+  }
+  .gallery-footer {
+    padding: 14px 20px calc(14px + env(safe-area-inset-bottom));
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(11, 13, 19, 0.85); backdrop-filter: blur(12px);
+    display: flex; justify-content: center; align-items: center;
+  }
+  .btn-local-bottom {
+    background: #2563eb; color: #fff; border: 0;
+    border-radius: 999px; padding: 11px 24px; font-size: 14px; font-weight: 600;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
+    box-shadow: 0 4px 16px rgba(37, 99, 235, 0.4);
+    transition: all 0.2s ease;
+  }
+  .btn-local-bottom:hover {
+    background: #3b82f6; transform: translateY(-1px);
+  }
+
+  #error {
+    color: #f87171; font-size: 14px; min-height: 20px; margin-top: 14px;
+    max-width: 480px; line-height: 1.4;
+  }
+
+  /* In-Viewer Top Navigation Bar */
+  #top-bar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 5;
+    display: none; justify-content: space-between; align-items: center;
+    padding: 16px 20px calc(16px + env(safe-area-inset-top));
+    background: linear-gradient(180deg, rgba(0,0,0,0.75) 0%, rgba(0,0,0,0) 100%);
+    pointer-events: none;
+    transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  #top-bar > * { pointer-events: auto; }
+
+  .nav-btn {
+    background: rgba(15, 23, 42, 0.75); backdrop-filter: blur(12px);
+    color: #e2e8f0; border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px; padding: 9px 18px; font-size: 13.5px; font-weight: 500;
+    cursor: pointer; display: flex; align-items: center; gap: 6px;
+    transition: all 0.2s ease;
+  }
+  .nav-btn:hover {
+    background: rgba(30, 41, 59, 0.9); color: #fff; border-color: rgba(255, 255, 255, 0.3);
+  }
+
+  /* Room Switcher Pills */
+  .room-switcher {
+    display: flex; gap: 8px; background: rgba(15, 23, 42, 0.8);
+    backdrop-filter: blur(14px); padding: 5px; border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+  }
+  .room-pill {
+    background: transparent; color: #94a3b8; border: 0; border-radius: 999px;
+    padding: 8px 18px; font-size: 13.5px; font-weight: 600; cursor: pointer;
+    transition: all 0.2s ease; display: flex; align-items: center; gap: 6px;
+  }
+  .room-pill:hover { color: #fff; }
+  .room-pill.active {
+    background: #2563eb; color: #fff;
+    box-shadow: 0 2px 10px rgba(37, 99, 235, 0.45);
+  }
+
+  /* In-Viewer Bottom Toolbar */
+  #bar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
+    display: none; justify-content: center; align-items: center; flex-wrap: wrap;
+    gap: 10px; padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+    background: linear-gradient(0deg, rgba(0,0,0,0.75) 0%, rgba(0,0,0,0) 100%);
+    pointer-events: none;
+    transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  #bar > * { pointer-events: auto; }
+  .tool-btn {
+    background: rgba(15, 23, 42, 0.75); backdrop-filter: blur(12px);
+    color: #f1f5f9; border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 999px; padding: 9px 16px; font-size: 13px; font-weight: 500;
+    cursor: pointer; display: flex; align-items: center; gap: 6px;
+    transition: all 0.2s ease;
+  }
+  .tool-btn:hover {
+    background: rgba(30, 41, 59, 0.9); border-color: rgba(255, 255, 255, 0.3);
+  }
+  .tool-btn.on {
+    background: #2563eb; color: #fff; border-color: #3b82f6;
+    box-shadow: 0 0 14px rgba(37, 99, 235, 0.5);
+  }
+
+  /* Fullscreen & Immersive Mode: Fade out & hide all buttons smoothly */
+  body.hide-ui #top-bar {
+    opacity: 0;
+    pointer-events: none !important;
+    transform: translateY(-20px);
+  }
+  body.hide-ui #top-bar > * {
+    pointer-events: none !important;
+  }
+  body.hide-ui #bar {
+    opacity: 0;
+    pointer-events: none !important;
+    transform: translateY(20px);
+  }
+  body.hide-ui #bar > * {
+    pointer-events: none !important;
+  }
+  body.hide-ui #hint {
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+
+  /* Floating UI Hints & Loading */
+  #hint {
+    position: fixed; top: 80px; left: 0; right: 0; z-index: 6;
+    text-align: center; font-size: 13.5px; font-weight: 500;
+    color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+    pointer-events: none; opacity: 0; transition: opacity 0.5s ease;
+  }
+  #hint-pill {
+    display: inline-block; padding: 6px 16px; border-radius: 20px;
+    background: rgba(0, 0, 0, 0.65); backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+  }
+
+  #loading {
+    position: fixed; inset: 0; z-index: 20; display: none;
+    align-items: center; justify-content: center; flex-direction: column; gap: 14px;
+    background: rgba(11, 13, 19, 0.88); backdrop-filter: blur(8px);
+    font-size: 16px; font-weight: 600; color: #f1f5f9;
+  }
+  .spinner {
+    width: 44px; height: 44px; border: 3px solid rgba(255, 255, 255, 0.12);
+    border-top-color: #3b82f6; border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  @media (max-width: 640px) {
+    #top-bar { padding: 12px 14px; flex-direction: column; gap: 10px; }
+    .room-switcher { width: 100%; justify-content: center; }
+    .room-pill { padding: 7px 14px; font-size: 12.5px; flex: 1; justify-content: center; }
+    .nav-btn { font-size: 12.5px; padding: 7px 14px; }
+    .tool-btn { padding: 7px 12px; font-size: 12px; }
+    #hint { top: 120px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Start / Room Selection Screen -->
+<div id="start">
+  <div class="start-header">
+    <p>Select a room below to launch the immersive 360° panoramic view. Drag to look around, pinch or scroll to zoom.</p>
+  </div>
+
+  <div class="rooms-grid">
+    <!-- Dinning Room Card & Button (First) -->
+    <div class="room-card" id="card-dining" role="button" tabindex="0">
+      <div class="card-thumb">
+        <img src="data:image/jpeg;base64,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" alt="Dinning Room 360 preview">
+        <div class="badge-360">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/><path d="M2 12h20"/></svg>
+          360°
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="card-title">🛋️ Dinning Room</div>
+        <button class="card-btn" id="btn-dining" type="button">
+          Open Dinning Room
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Kitchen Card & Button (Second) -->
+    <div class="room-card" id="card-kitchen" role="button" tabindex="0">
+      <div class="card-thumb">
+        <img src="data:image/jpeg;base64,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" alt="Kitchen 360 preview">
+        <div class="badge-360">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/><path d="M2 12h20"/></svg>
+          360°
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="card-title">🍳 Kitchen</div>
+        <button class="card-btn" id="btn-kitchen" type="button">
+          Open Kitchen
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="custom-pick">
+    <button class="btn-secondary" id="open-other-btn" type="button">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+      Open Other Images
+    </button>
+  </div>
+  <div id="error"></div>
+</div>
+
+<!-- Other 360° Images Gallery Screen -->
+<div id="other-gallery">
+  <div class="gallery-header">
+    <button class="nav-btn" id="gallery-back" type="button">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+      Back
+    </button>
+    <h2>Other 360° Images</h2>
+    <button class="nav-btn" id="gallery-refresh" type="button" title="Refresh /other folder">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+      Refresh
+    </button>
+  </div>
+
+  <div class="gallery-content">
+    <div id="gallery-grid" class="gallery-grid"></div>
+    <div id="gallery-status" class="gallery-status"></div>
+  </div>
+
+  <div class="gallery-footer">
+    <button class="btn-local-bottom" id="pick" type="button">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      Add Local Photo
+    </button>
+  </div>
+</div>
+
+<!-- WebGL Panorama Canvas -->
+<canvas id="view"></canvas>
+
+<!-- In-Viewer Top Navigation Bar -->
+<div id="top-bar">
+  <button class="nav-btn" id="back-btn" type="button">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+    All Rooms
+  </button>
+
+  <div class="room-switcher">
+    <button class="room-pill" id="pill-dining" type="button">🛋️ Dinning Room</button>
+    <button class="room-pill" id="pill-kitchen" type="button">🍳 Kitchen</button>
+  </div>
+</div>
+
+<!-- Interaction Hint -->
+<div id="hint"><span id="hint-pill">Drag to look around • Scroll / Pinch to zoom</span></div>
+
+<!-- Loading Overlay -->
+<div id="loading">
+  <div class="spinner"></div>
+  <div id="loading-text">Loading photo…</div>
+</div>
+
+<!-- In-Viewer Bottom Toolbar -->
+<div id="bar">
+  <button class="tool-btn" id="zoom-out" type="button" title="Zoom Out (-)">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35M8 11h6"/></svg>
+    Zoom Out
+  </button>
+  <button class="tool-btn" id="zoom-in" type="button" title="Zoom In (+)">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35M11 8v6M8 11h6"/></svg>
+    Zoom In
+  </button>
+  <button class="tool-btn" id="gyro" type="button">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 1 10 10"/><circle cx="12" cy="12" r="3"/></svg>
+    Gyroscope
+  </button>
+  <button class="tool-btn" id="rotate" type="button">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+    Auto-rotate
+  </button>
+  <button class="tool-btn" id="full" type="button">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+    Fullscreen
+  </button>
+  <button class="tool-btn" id="change" type="button">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16l4.586-4.586a2 2 0 0 1 2.828 0L16 16m-2-2l1.586-1.586a2 2 0 0 1 2.828 0L20 14m-6-6h.01M6 20h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2z"/></svg>
+    Custom File
+  </button>
+</div>
+
+<input type="file" id="file" accept="image/*" style="display:none">
+
+<script>
+(function () {
+  'use strict';
+
+  // Room definitions with primary and fallback paths:
+  // Primary 'images/...' works for root domains, subdirectories (e.g. GitHub Pages), and local file:// testing.
+  // Fallbacks '/images/...' match root domain hosting configurations if required.
+  var ROOMS = {
+    'kitchen': {
+      id: 'kitchen',
+      name: 'Kitchen',
+      paths: [
+        '/images/kitchen.jpg',
+        'images/kitchen.jpg',
+        '/images/kitchen.jpeg',
+        'images/kitchen.jpeg'
+      ]
+    },
+    'dining': {
+      id: 'dining',
+      name: 'Dinning Room',
+      paths: [
+        '/images/dinningroom.jpg',
+        'images/dinningroom.jpg',
+        '/images/dinning-room.jpg',
+        'images/dinning-room.jpg',
+        '/images/diningroom.jpg',
+        'images/diningroom.jpg',
+        '/images/dining-room.jpg',
+        'images/dining-room.jpg'
+      ]
+    }
+  };
+
+  var canvas = document.getElementById('view');
+  var startEl = document.getElementById('start');
+  var otherGallery = document.getElementById('other-gallery');
+  var galleryGrid = document.getElementById('gallery-grid');
+  var galleryStatus = document.getElementById('gallery-status');
+  var backBtn = document.getElementById('back-btn');
+  var topBar = document.getElementById('top-bar');
+  var bar = document.getElementById('bar');
+  var hint = document.getElementById('hint');
+  var loading = document.getElementById('loading');
+  var loadingText = document.getElementById('loading-text');
+  var errorEl = document.getElementById('error');
+  var fileInput = document.getElementById('file');
+  var rotateBtn = document.getElementById('rotate');
+  var pillKitchen = document.getElementById('pill-kitchen');
+  var pillDining = document.getElementById('pill-dining');
+  var currentRoomId = null;
+  var cameFromGallery = false;
+
+  var gl = canvas.getContext('webgl', { antialias: false, powerPreference: 'high-performance' }) ||
+           canvas.getContext('experimental-webgl');
+  if (!gl) {
+    errorEl.textContent = 'Your browser does not support WebGL, so the 360° view cannot run.';
+    return;
+  }
+
+  // ---------- WebGL Shader Setup ----------
+  var vsSrc =
+    'attribute vec2 a;' +
+    'void main(){ gl_Position = vec4(a, 0.0, 1.0); }';
+
+  var fsSrc =
+    '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n' +
+    'uniform sampler2D uTex;' +
+    'uniform vec2 uRes;' +
+    'uniform float uYaw;' +
+    'uniform float uPitch;' +
+    'uniform float uFov;' +
+    'void main(){' +
+    '  vec2 p = (gl_FragCoord.xy / uRes - 0.5) * 2.0;' +
+    '  p.x *= uRes.x / uRes.y;' +
+    '  float t = tan(uFov * 0.5);' +
+    '  vec3 d = normalize(vec3(p.x * t, p.y * t, -1.0));' +
+    '  float cp = cos(uPitch), sp = sin(uPitch);' +
+    '  float y1 = d.y * cp - d.z * sp;' +
+    '  float z1 = d.y * sp + d.z * cp;' +
+    '  float cy = cos(uYaw), sy = sin(uYaw);' +
+    '  float x2 = d.x * cy + z1 * sy;' +
+    '  float z2 = -d.x * sy + z1 * cy;' +
+    '  float lon = atan(x2, -z2);' +
+    '  float lat = asin(clamp(y1, -1.0, 1.0));' +
+    '  vec2 uv = vec2(lon / 6.28318530718 + 0.5, 0.5 - lat / 3.14159265359);' +
+    '  gl_FragColor = texture2D(uTex, uv);' +
+    '}';
+
+  function compile(type, src) {
+    var s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      throw new Error(gl.getShaderInfoLog(s));
+    }
+    return s;
+  }
+
+  var prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  var buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+  var aLoc = gl.getAttribLocation(prog, 'a');
+  gl.enableVertexAttribArray(aLoc);
+  gl.vertexAttribPointer(aLoc, 2, gl.FLOAT, false, 0, 0);
+
+  var uRes = gl.getUniformLocation(prog, 'uRes');
+  var uYaw = gl.getUniformLocation(prog, 'uYaw');
+  var uPitch = gl.getUniformLocation(prog, 'uPitch');
+  var uFov = gl.getUniformLocation(prog, 'uFov');
+
+  var tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+  // ---------- View State ----------
+  var yaw = 0, pitch = 0;
+  var fov = 80 * Math.PI / 180;
+  var FOV_MIN = 8 * Math.PI / 180, FOV_MAX = 140 * Math.PI / 180;
+  var PITCH_MAX = 89 * Math.PI / 180;
+  var velYaw = 0, velPitch = 0;
+  var autoRotate = false;
+  var hasPhoto = false;
+  var dirty = true;
+
+  function resize() {
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var w = Math.floor(window.innerWidth * dpr);
+    var h = Math.floor(window.innerHeight * dpr);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w; canvas.height = h;
+      gl.viewport(0, 0, w, h);
+    }
+    dirty = true;
+  }
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', function () { setTimeout(resize, 200); });
+
+  function render() {
+    gl.uniform2f(uRes, canvas.width, canvas.height);
+    gl.uniform1f(uYaw, yaw);
+    gl.uniform1f(uPitch, pitch);
+    gl.uniform1f(uFov, fov);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  var raf = window.requestAnimationFrame || function (f) { return setTimeout(f, 16); };
+  function loop() {
+    if (hasPhoto) {
+      if (!dragging) {
+        if (!gyroOn && (Math.abs(velYaw) > 0.00005 || Math.abs(velPitch) > 0.00005)) {
+          yaw += velYaw; pitch += velPitch;
+          velYaw *= 0.93; velPitch *= 0.93;
+          dirty = true;
+        }
+        if (autoRotate) { yaw += 0.0025; dirty = true; }
+      }
+      pitch = Math.max(-PITCH_MAX, Math.min(PITCH_MAX, pitch));
+      if (dirty) { render(); dirty = false; }
+    }
+    raf(loop);
+  }
+
+  // ---------- Touch & Mouse Input Handlers ----------
+  var pointers = {};
+  var dragging = false;
+  var lastX = 0, lastY = 0, pinchDist = 0;
+  var totalDragDist = 0;
+
+  function count() { return Object.keys(pointers).length; }
+  function dist() {
+    var k = Object.keys(pointers);
+    var a = pointers[k[0]], b = pointers[k[1]];
+    return Math.sqrt(Math.pow(a.x - b.x, 2) + Math.pow(a.y - b.y, 2));
+  }
+
+  canvas.addEventListener('pointerdown', function (e) {
+    canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId);
+    pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+    dragging = true;
+    velYaw = velPitch = 0;
+    lastX = e.clientX; lastY = e.clientY;
+    totalDragDist = 0;
+    if (count() === 2) pinchDist = dist();
+    canvas.classList.add('grabbing');
+    hint.style.opacity = 0;
+  });
+
+  canvas.addEventListener('pointermove', function (e) {
+    if (!pointers[e.pointerId]) return;
+    var moveDx = e.clientX - pointers[e.pointerId].x;
+    var moveDy = e.clientY - pointers[e.pointerId].y;
+    totalDragDist += Math.abs(moveDx) + Math.abs(moveDy);
+    pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+
+    if (count() >= 2) {
+      var d = dist();
+      if (pinchDist > 0) {
+        fov = Math.max(FOV_MIN, Math.min(FOV_MAX, fov * (pinchDist / d)));
+      }
+      pinchDist = d;
+      dirty = true;
+      return;
+    }
+
+    var dx = e.clientX - lastX, dy = e.clientY - lastY;
+    lastX = e.clientX; lastY = e.clientY;
+    var k = fov / canvas.clientHeight;
+    velYaw = dx * k;
+    velPitch = dy * k;
+    yaw += velYaw;
+    pitch += velPitch;
+    if (gyroOn) { offYaw += velYaw; offPitch += velPitch; }
+    dirty = true;
+  });
+
+  function up(e) {
+    delete pointers[e.pointerId];
+    if (count() === 1) {
+      var k = Object.keys(pointers)[0];
+      lastX = pointers[k].x; lastY = pointers[k].y;
+      velYaw = velPitch = 0;
+    }
+    if (count() === 0) {
+      dragging = false;
+      canvas.classList.remove('grabbing');
+      // If user tapped or clicked without dragging, toggle UI in fullscreen mode
+      if (totalDragDist < 10 && hasPhoto) {
+        if (isFullscreen() || document.body.classList.contains('hide-ui')) {
+          if (document.body.classList.contains('hide-ui')) {
+            showControls();
+            scheduleHideControls(3000);
+          } else {
+            hideControls();
+          }
+        }
+      }
+    }
+    pinchDist = 0;
+  }
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', up);
+
+  canvas.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    var delta = Math.max(-250, Math.min(250, e.deltaY));
+    fov = Math.max(FOV_MIN, Math.min(FOV_MAX, fov * Math.exp(delta * 0.00035)));
+    dirty = true;
+  }, { passive: false });
+
+  // Keyboard navigation
+  window.addEventListener('keydown', function (e) {
+    if (!hasPhoto) return;
+    var step = 0.05;
+    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { yaw -= step; dirty = true; }
+    else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { yaw += step; dirty = true; }
+    else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { pitch += step; dirty = true; }
+    else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') { pitch -= step; dirty = true; }
+    else if (e.key === '+' || e.key === '=') { fov = Math.max(FOV_MIN, fov * 0.95); dirty = true; }
+    else if (e.key === '-' || e.key === '_') { fov = Math.min(FOV_MAX, fov * 1.05); dirty = true; }
+    else if (e.key === ' ') { rotateBtn.click(); }
+    else if (e.key === 'Escape') { backToStart(); }
+  });
+
+  // ---------- Texture & Image Loading ----------
+  function showError(msg) {
+    loading.style.display = 'none';
+    if (!hasPhoto) startEl.style.display = 'flex';
+    errorEl.textContent = msg;
+  }
+
+  function setTextureFromImage(img, roomTitle) {
+    try {
+      var maxTex = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), 8192);
+      var w = img.naturalWidth || img.width;
+      var h = img.naturalHeight || img.height;
+      var scale = Math.min(1, maxTex / Math.max(w, h));
+      var tw = Math.max(1, Math.round(w * scale));
+      var th = Math.max(1, Math.round(h * scale));
+
+      var c = document.createElement('canvas');
+      c.width = tw; c.height = th;
+      var ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0, tw, th);
+
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, c);
+
+      hasPhoto = true;
+      yaw = 0; pitch = 0; fov = 80 * Math.PI / 180;
+      velYaw = velPitch = 0;
+      gyroFirst = true;
+
+      startEl.style.display = 'none';
+      otherGallery.style.display = 'none';
+      loading.style.display = 'none';
+      canvas.style.display = 'block';
+      topBar.style.display = 'flex';
+      bar.style.display = 'flex';
+      updateBackLabel();
+      resize();
+      dirty = true;
+
+      if (isFullscreen()) {
+        scheduleHideControls(2000);
+      }
+
+      document.getElementById('hint-pill').textContent = 'Drag to look around • Scroll / Pinch to zoom';
+      hint.style.opacity = 1;
+      setTimeout(function () { hint.style.opacity = 0; }, 3500);
+
+      if (Math.abs(w / h - 2) > 0.15) {
+        document.getElementById('hint-pill').textContent = 'This photo is not 2:1 ratio, so it may appear stretched.';
+        hint.style.opacity = 1;
+        setTimeout(function () {
+          hint.style.opacity = 0;
+          document.getElementById('hint-pill').textContent = 'Drag to look around • Scroll / Pinch to zoom';
+        }, 4500);
+      }
+    } catch (err) {
+      showError('Could not render 360 photo: ' + err.message);
+    }
+  }
+
+  function updateRoomPills(activeId) {
+    currentRoomId = activeId;
+    pillKitchen.classList.toggle('active', activeId === 'kitchen');
+    pillDining.classList.toggle('active', activeId === 'dining');
+  }
+
+  function loadRoomPhoto(roomId) {
+    var room = ROOMS[roomId];
+    if (!room) return;
+
+    errorEl.textContent = '';
+    loading.style.display = 'flex';
+    loadingText.textContent = 'Loading ' + room.name + ' 360°…';
+    updateRoomPills(roomId);
+
+    // Update URL hash for direct bookmarking
+    try {
+      history.replaceState(null, '', '#' + roomId);
+    } catch (e) {}
+
+    var pathIndex = 0;
+    function tryNextPath() {
+      if (pathIndex >= room.paths.length) {
+        showError('Could not load ' + room.name + ' photo. Please ensure photos are placed in the /images folder (' + room.paths[0] + ').');
+        return;
+      }
+      var currentPath = room.paths[pathIndex++];
+      var img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = function () {
+        setTextureFromImage(img, room.name);
+      };
+      img.onerror = function () {
+        tryNextPath();
+      };
+      img.src = currentPath;
+    }
+
+    tryNextPath();
+  }
+
+  function loadCustomFile(file) {
+    if (!file) return;
+    errorEl.textContent = '';
+    loading.style.display = 'flex';
+    loadingText.textContent = 'Loading custom photo…';
+    updateRoomPills(null);
+
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () {
+      setTextureFromImage(img, file.name);
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = function () {
+      URL.revokeObjectURL(url);
+      showError('Could not open file. Please select a valid panoramic JPG or PNG image.');
+    };
+    img.src = url;
+  }
+
+  // ---------- Fullscreen & UI Visibility Helpers ----------
+  var hideTimer = null;
+
+  function isFullscreen() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement);
+  }
+
+  function hideControls() {
+    if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+    if (hasPhoto) {
+      document.body.classList.add('hide-ui');
+    }
+  }
+
+  function showControls() {
+    if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+    document.body.classList.remove('hide-ui');
+  }
+
+  function scheduleHideControls(delay) {
+    if (hideTimer) { clearTimeout(hideTimer); }
+    hideTimer = setTimeout(function () {
+      if (hasPhoto && (isFullscreen() || document.body.classList.contains('hide-ui'))) {
+        hideControls();
+      }
+    }, delay || 2500);
+  }
+
+  function updateFullscreenBtn() {
+    var fullBtn = document.getElementById('full');
+    if (!fullBtn) return;
+    var isFull = isFullscreen();
+    if (isFull) {
+      fullBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>Exit Fullscreen';
+      fullBtn.classList.add('on');
+    } else {
+      fullBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>Fullscreen';
+      fullBtn.classList.remove('on');
+    }
+  }
+
+  function onFullscreenChange() {
+    updateFullscreenBtn();
+    if (isFullscreen()) {
+      scheduleHideControls(2000);
+    } else {
+      showControls();
+    }
+  }
+
+  document.addEventListener('fullscreenchange', onFullscreenChange);
+  document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+  document.addEventListener('mozfullscreenchange', onFullscreenChange);
+  document.addEventListener('MSFullscreenChange', onFullscreenChange);
+
+  // Mouse move near top or bottom edges reveals controls; active 360 dragging keeps them hidden
+  window.addEventListener('mousemove', function (e) {
+    if (!hasPhoto || dragging) return;
+    if (isFullscreen() || document.body.classList.contains('hide-ui')) {
+      if (e.clientY < 75 || e.clientY > window.innerHeight - 75) {
+        showControls();
+        scheduleHideControls(2500);
+      }
+    }
+  });
+
+  // Pause hide timer while cursor is directly over navigation bars
+  topBar.addEventListener('mouseenter', function () {
+    if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+  });
+  topBar.addEventListener('mouseleave', function () {
+    if (isFullscreen()) scheduleHideControls(2000);
+  });
+  bar.addEventListener('mouseenter', function () {
+    if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+  });
+  bar.addEventListener('mouseleave', function () {
+    if (isFullscreen()) scheduleHideControls(2000);
+  });
+
+  function updateBackLabel() {
+    var label = cameFromGallery ? 'Back to Gallery' : 'All Rooms';
+    backBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>' + label;
+  }
+
+  function backToStart() {
+    stopGyro();
+    autoRotate = false;
+    rotateBtn.classList.remove('on');
+    topBar.style.display = 'none';
+    bar.style.display = 'none';
+    canvas.style.display = 'none';
+    hasPhoto = false;
+    showControls();
+    if (cameFromGallery) {
+      startEl.style.display = 'none';
+      otherGallery.style.display = 'flex';
+    } else {
+      otherGallery.style.display = 'none';
+      startEl.style.display = 'flex';
+    }
+    try {
+      if (isFullscreen()) {
+        var exitFn = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
+        if (exitFn) exitFn.call(document);
+      }
+    } catch (e) {}
+    try { history.replaceState(null, '', window.location.pathname); } catch (e) {}
+  }
+
+  // ---------- Other 360° Images Gallery (/other folder) ----------
+  function formatPhotoTitle(filename) {
+    var clean = decodeURIComponent(filename.split('/').pop().split('?')[0]);
+    clean = clean.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim();
+    if (!clean) return '360° Photo';
+    return clean.replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+  }
+
+  function isImageFile(name) {
+    return /\.(jpe?g|png|webp|avif|bmp)$/i.test(name.split('?')[0]);
+  }
+
+  function loadOtherPhoto(paths, title) {
+    errorEl.textContent = '';
+    loading.style.display = 'flex';
+    loadingText.textContent = 'Loading ' + title + ' 360°…';
+    updateRoomPills(null);
+
+    var idx = 0;
+    function tryPath() {
+      if (idx >= paths.length) {
+        showError('Could not load ' + title + '.');
+        return;
+      }
+      var src = paths[idx++];
+      var img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = function () {
+        setTextureFromImage(img, title);
+      };
+      img.onerror = function () {
+        tryPath();
+      };
+      img.src = src;
+    }
+    tryPath();
+  }
+
+  function renderOtherEmpty() {
+    galleryStatus.style.display = 'block';
+    galleryStatus.innerHTML =
+      '<strong>No numbered images found in /images folder</strong>' +
+      'Name your extra 360° photos <code>1.jpg</code>, <code>2.jpg</code>, <code>3.jpg</code>… inside the <code>/images</code> folder and click Refresh.<br><br>' +
+      'You can also open any photo from your device using <strong>Add Local Photo</strong> below.';
+  }
+
+  function appendGalleryCard(src, title) {
+    galleryStatus.style.display = 'none';
+
+    var card = document.createElement('div');
+    card.className = 'gallery-card';
+    card.setAttribute('role', 'button');
+    card.setAttribute('tabindex', '0');
+
+    var thumb = document.createElement('div');
+    thumb.className = 'card-thumb';
+
+    var img = document.createElement('img');
+    img.loading = 'lazy';
+    img.alt = title + ' 360 preview';
+    img.src = src;
+
+    var badge = document.createElement('div');
+    badge.className = 'badge-360';
+    badge.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/><path d="M2 12h20"/></svg>360°';
+
+    thumb.appendChild(img);
+    thumb.appendChild(badge);
+
+    var body = document.createElement('div');
+    body.className = 'card-body';
+    var titleEl = document.createElement('div');
+    titleEl.className = 'card-title';
+    titleEl.textContent = title;
+    body.appendChild(titleEl);
+
+    card.appendChild(thumb);
+    card.appendChild(body);
+
+    function openItem() {
+      cameFromGallery = true;
+      triggerFullscreen();
+      loadOtherPhoto([src], title);
+      scheduleHideControls(2500);
+    }
+
+    card.addEventListener('click', openItem);
+    card.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') openItem();
+    });
+
+    galleryGrid.appendChild(card);
+  }
+
+  var galleryScanId = 0;
+
+  function probeNumberedPhoto(num) {
+    var exts = ['jpg', 'jpeg', 'png', 'webp', 'JPG', 'JPEG', 'PNG'];
+    var prefixes = ['/images/', 'images/'];
+    var candidates = [];
+    prefixes.forEach(function (prefix) {
+      exts.forEach(function (ext) {
+        candidates.push(prefix + num + '.' + ext);
+      });
+    });
+
+    return new Promise(function (resolve) {
+      var remaining = candidates.length;
+      var resolved = false;
+      candidates.forEach(function (url) {
+        var testImg = new Image();
+        testImg.onload = function () {
+          if (!resolved) {
+            resolved = true;
+            resolve(url);
+          }
+        };
+        testImg.onerror = function () {
+          remaining--;
+          if (remaining === 0 && !resolved) {
+            resolve(null);
+          }
+        };
+        testImg.src = url;
+      });
+    });
+  }
+
+  function loadOtherGallery() {
+    var currentScan = ++galleryScanId;
+    galleryGrid.innerHTML = '';
+    galleryStatus.style.display = 'block';
+    galleryStatus.innerHTML = '<div class="spinner" style="margin:0 auto 12px"></div>Loading <code>/images</code> photos…';
+
+    var foundCount = 0;
+    var misses = 0;
+    var num = 1;
+
+    function next() {
+      if (currentScan !== galleryScanId) return;
+      probeNumberedPhoto(num).then(function (url) {
+        if (currentScan !== galleryScanId) return;
+        if (url) {
+          foundCount++;
+          misses = 0;
+          appendGalleryCard(url, 'Photo ' + num);
+          num++;
+          next();
+        } else {
+          misses++;
+          if (misses < 2) {
+            num++;
+            next();
+          } else if (foundCount === 0) {
+            renderOtherEmpty();
+          }
+        }
+      });
+    }
+
+    next();
+  }
+
+  function openOtherGallery() {
+    startEl.style.display = 'none';
+    otherGallery.style.display = 'flex';
+    loadOtherGallery();
+  }
+
+  function closeOtherGallery() {
+    cameFromGallery = false;
+    otherGallery.style.display = 'none';
+    startEl.style.display = 'flex';
+  }
+
+  // Fullscreen Helper
+  function triggerFullscreen() {
+    var el = document.documentElement;
+    var isFull = isFullscreen();
+    if (!isFull) {
+      var req = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen || el.msRequestFullscreen;
+      if (req) {
+        try {
+          var promise = req.call(el);
+          if (promise && typeof promise.catch === 'function') {
+            promise.catch(function () {});
+          }
+        } catch (e) {}
+      }
+    }
+  }
+
+  // Event Listeners for Room Selection (with auto-fullscreen trigger)
+  function openDining() {
+    cameFromGallery = false;
+    triggerFullscreen();
+    loadRoomPhoto('dining');
+    scheduleHideControls(2500);
+  }
+
+  function openKitchen() {
+    cameFromGallery = false;
+    triggerFullscreen();
+    loadRoomPhoto('kitchen');
+    scheduleHideControls(2500);
+  }
+
+  document.getElementById('card-dining').addEventListener('click', openDining);
+  document.getElementById('btn-dining').addEventListener('click', function (e) {
+    e.stopPropagation();
+    openDining();
+  });
+  document.getElementById('card-dining').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      openDining();
+    }
+  });
+  document.getElementById('pill-dining').addEventListener('click', function () {
+    cameFromGallery = false;
+    updateBackLabel();
+    loadRoomPhoto('dining');
+    if (isFullscreen()) scheduleHideControls(2500);
+  });
+
+  document.getElementById('card-kitchen').addEventListener('click', openKitchen);
+  document.getElementById('btn-kitchen').addEventListener('click', function (e) {
+    e.stopPropagation();
+    openKitchen();
+  });
+  document.getElementById('card-kitchen').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      openKitchen();
+    }
+  });
+  document.getElementById('pill-kitchen').addEventListener('click', function () {
+    cameFromGallery = false;
+    updateBackLabel();
+    loadRoomPhoto('kitchen');
+    if (isFullscreen()) scheduleHideControls(2500);
+  });
+
+  document.getElementById('open-other-btn').addEventListener('click', openOtherGallery);
+  document.getElementById('gallery-back').addEventListener('click', closeOtherGallery);
+  document.getElementById('gallery-refresh').addEventListener('click', loadOtherGallery);
+  document.getElementById('back-btn').addEventListener('click', backToStart);
+
+  // File Picker Listeners
+  document.getElementById('pick').addEventListener('click', function () {
+    cameFromGallery = true;
+    fileInput.click();
+  });
+  document.getElementById('change').addEventListener('click', function () { fileInput.click(); });
+  fileInput.addEventListener('change', function () {
+    if (fileInput.files && fileInput.files[0]) {
+      loadCustomFile(fileInput.files[0]);
+      fileInput.value = '';
+    }
+  });
+
+  // ---------- Gyroscope Control ----------
+  var gyroBtn = document.getElementById('gyro');
+  var gyroOn = false, gyroFirst = true, gyroGotEvent = false;
+  var gyroYaw = 0, gyroPitch = 0, offYaw = 0, offPitch = 0;
+  var noticeTimer = null;
+
+  function notice(msg) {
+    document.getElementById('hint-pill').textContent = msg;
+    hint.style.opacity = 1;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(function () {
+      hint.style.opacity = 0;
+      document.getElementById('hint-pill').textContent = 'Drag to look around • Scroll / Pinch to zoom';
+    }, 4000);
+  }
+
+  function angDiff(a, b) {
+    var d = a - b;
+    while (d > Math.PI) d -= 2 * Math.PI;
+    while (d < -Math.PI) d += 2 * Math.PI;
+    return d;
+  }
+
+  function onOrient(e) {
+    if (!gyroOn || !hasPhoto) return;
+    if (e.alpha == null || e.beta == null || e.gamma == null) return;
+    gyroGotEvent = true;
+
+    var r = Math.PI / 180;
+    var a = e.alpha * r, b = e.beta * r, g = e.gamma * r;
+    var vx = -Math.cos(a) * Math.sin(g) - Math.sin(a) * Math.sin(b) * Math.cos(g);
+    var vy = -Math.sin(a) * Math.sin(g) + Math.cos(a) * Math.sin(b) * Math.cos(g);
+    var vz = -Math.cos(b) * Math.cos(g);
+
+    var targetYaw = -Math.atan2(vx, vy);
+    var targetPitch = Math.asin(Math.max(-1, Math.min(1, vz)));
+
+    if (gyroFirst) {
+      gyroYaw = targetYaw;
+      gyroPitch = targetPitch;
+      offYaw = yaw - targetYaw;
+      offPitch = pitch - targetPitch;
+      gyroFirst = false;
+    } else {
+      gyroYaw += angDiff(targetYaw, gyroYaw) * 0.3;
+      gyroPitch += (targetPitch - gyroPitch) * 0.3;
+    }
+    yaw = gyroYaw + offYaw;
+    pitch = gyroPitch + offPitch;
+    dirty = true;
+  }
+
+  function stopGyro() {
+    gyroOn = false;
+    gyroBtn.classList.remove('on');
+    window.removeEventListener('deviceorientation', onOrient);
+    velYaw = velPitch = 0;
+  }
+
+  function startGyro() {
+    var DOE = window.DeviceOrientationEvent;
+    if (!DOE) { notice('Device motion sensors not supported on this browser.'); return; }
+
+    function go() {
+      autoRotate = false;
+      rotateBtn.classList.remove('on');
+      gyroOn = true;
+      gyroFirst = true;
+      gyroGotEvent = false;
+      velYaw = velPitch = 0;
+      gyroBtn.classList.add('on');
+      window.addEventListener('deviceorientation', onOrient);
+      notice('Move your device to look around.');
+      setTimeout(function () {
+        if (gyroOn && !gyroGotEvent) {
+          stopGyro();
+          notice('No motion sensor data received on this device.');
+        }
+      }, 1800);
+    }
+
+    if (typeof DOE.requestPermission === 'function') {
+      DOE.requestPermission().then(function (s) {
+        if (s === 'granted') go(); else notice('Motion sensor permission denied.');
+      }).catch(function () { notice('Could not obtain sensor permission.'); });
+    } else {
+      go();
+    }
+  }
+
+  document.getElementById('zoom-in').addEventListener('click', function () {
+    fov = Math.max(FOV_MIN, fov * 0.92);
+    dirty = true;
+  });
+
+  document.getElementById('zoom-out').addEventListener('click', function () {
+    fov = Math.min(FOV_MAX, fov * 1.08);
+    dirty = true;
+  });
+
+  gyroBtn.addEventListener('click', function () {
+    if (gyroOn) stopGyro(); else startGyro();
+  });
+
+  rotateBtn.addEventListener('click', function () {
+    autoRotate = !autoRotate;
+    if (autoRotate && gyroOn) stopGyro();
+    rotateBtn.classList.toggle('on', autoRotate);
+  });
+
+  document.getElementById('full').addEventListener('click', function (e) {
+    e.stopPropagation();
+    var el = document.documentElement;
+    var isFull = isFullscreen();
+    if (isFull) {
+      var exitFn = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
+      if (exitFn) {
+        try { exitFn.call(document); } catch (err) {}
+      }
+      showControls();
+    } else {
+      var req = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen || el.msRequestFullscreen;
+      if (req) {
+        try {
+          var p = req.call(el);
+          if (p && typeof p.catch === 'function') p.catch(function () {});
+        } catch (err) {}
+      }
+      // Fade out and hide buttons immediately
+      hideControls();
+    }
+  });
+
+  // Check URL hash on page load for direct room link (e.g. #kitchen, #dining)
+  function checkHash() {
+    var hash = (window.location.hash || '').toLowerCase().replace('#', '');
+    if (hash === 'kitchen') {
+      loadRoomPhoto('kitchen');
+    } else if (hash === 'dining' || hash === 'dinning' || hash === 'dinning-room' || hash === 'dining-room') {
+      loadRoomPhoto('dining');
+    }
+  }
+
+  resize();
+  loop();
+  checkHash();
+})();
+</script>
+</body>
+</html>
