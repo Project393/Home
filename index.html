@@ -479,24 +479,28 @@
       id: 'kitchen',
       name: 'Kitchen',
       paths: [
-        '/images/kitchen.jpg',
         'images/kitchen.jpg',
+        '/images/kitchen.jpg',
+        'images/kitchen.jpeg',
         '/images/kitchen.jpeg',
-        'images/kitchen.jpeg'
+        'images/kitchen.JPG',
+        '/images/kitchen.JPG'
       ]
     },
     'dining': {
       id: 'dining',
       name: 'Dinning Room',
       paths: [
-        '/images/dinningroom.jpg',
         'images/dinningroom.jpg',
-        '/images/dinning-room.jpg',
+        '/images/dinningroom.jpg',
         'images/dinning-room.jpg',
-        '/images/diningroom.jpg',
+        '/images/dinning-room.jpg',
         'images/diningroom.jpg',
+        '/images/diningroom.jpg',
+        'images/dining-room.jpg',
         '/images/dining-room.jpg',
-        'images/dining-room.jpg'
+        'images/dinningroom.JPG',
+        '/images/dinningroom.JPG'
       ]
     }
   };
@@ -829,7 +833,6 @@
       }
       var currentPath = room.paths[pathIndex++];
       var img = new Image();
-      img.crossOrigin = 'anonymous';
       img.onload = function () {
         setTextureFromImage(img, room.name);
       };
@@ -998,7 +1001,6 @@
       }
       var src = paths[idx++];
       var img = new Image();
-      img.crossOrigin = 'anonymous';
       img.onload = function () {
         setTextureFromImage(img, title);
       };
